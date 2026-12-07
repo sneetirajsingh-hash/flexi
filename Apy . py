@@ -1,0 +1,39 @@
+import os
+from flask import Flask, request, jsonify, send_from_directory
+from google import genai
+from google.genai import types
+
+app = Flask(__name__)
+client = genai.Client()
+
+SYSTEM = ("You are a helpful assistant. Reply in the same language the user "
+          "writes in (Hindi, Hinglish or English). Keep answers clear and simple.")
+
+@app.route("/")
+def home():
+    return send_from_directory(".", "index.html")
+
+@app.route("/chat", methods=["POST"])
+def chat():
+    msgs = request.json.get("messages", [])[-20:]
+    contents = [
+        types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[types.Part(text=m["content"])],
+        )
+        for m in msgs
+    ]
+    try:
+        r = client.models.generate_content(
+            model="gemini-flash-latest",
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM, max_output_tokens=1000
+            ),
+        )
+        return jsonify(reply=r.text)
+    except Exception:
+        return jsonify(error="Kuch galat hua. Thodi der baad dobara try karo."), 500
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
